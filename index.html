@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salep Takip</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f4f6f1;
+    --kart: #ffffff;
+    --yazi: #1f2a1c;
+    --soluk: #6b7766;
+    --cizgi: #e2e7dc;
+    --yesil: #3f7d3a;
+    --mavi: #2f6fb0;
+    --turuncu: #c8742a;
+    --kahve: #8a5a2b;
+    --gri: #7b8577;
+    --uyari-bg: #fff4e0;
+    --uyari-yazi: #8a5300;
+    --tehlike-bg: #fde8e6;
+    --tehlike-yazi: #a12a1f;
+    --bilgi-bg: #e7f0fa;
+    --bilgi-yazi: #1d4f80;
+    --tamam-bg: #e6f2e4;
+    --tamam-yazi: #2c5f28;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #131812;
+      --kart: #1c231a;
+      --yazi: #e6ece2;
+      --soluk: #9aa594;
+      --cizgi: #2c3529;
+      --yesil: #7cc074;
+      --mavi: #6aa8e6;
+      --turuncu: #e8a05c;
+      --kahve: #c9925a;
+      --gri: #8d9888;
+      --uyari-bg: #3a2c12;
+      --uyari-yazi: #f2c27a;
+      --tehlike-bg: #3d1a17;
+      --tehlike-yazi: #f2a097;
+      --bilgi-bg: #172a3d;
+      --bilgi-yazi: #9cc6ef;
+      --tamam-bg: #1b3019;
+      --tamam-yazi: #9fd498;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--yazi);
+    font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.4;
+  }
+  .sayfa { max-width: 960px; margin: 0 auto; padding: 16px; }
+
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin: 8px 0 16px; }
+  h1 { font-size: 1.5rem; margin: 0; }
+  .alt-baslik { color: var(--soluk); font-size: 0.9rem; margin-top: 2px; }
+  .durum { font-size: 0.85rem; color: var(--soluk); display: flex; align-items: center; gap: 8px; }
+  .rozet { background: var(--bilgi-bg); color: var(--bilgi-yazi); padding: 2px 8px; border-radius: 999px; font-weight: 600; font-size: 0.75rem; }
+  .yenile { background: none; border: 1px solid var(--cizgi); color: var(--yazi); border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 0.85rem; }
+
+  .uyarilar { display: grid; gap: 8px; margin-bottom: 16px; }
+  .uyari { padding: 10px 14px; border-radius: 10px; font-size: 0.95rem; font-weight: 500; }
+  .uyari.tehlike { background: var(--tehlike-bg); color: var(--tehlike-yazi); }
+  .uyari.dikkat { background: var(--uyari-bg); color: var(--uyari-yazi); }
+  .uyari.tamam { background: var(--tamam-bg); color: var(--tamam-yazi); }
+
+  .kartlar { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 20px; }
+  @media (min-width: 720px) { .kartlar { grid-template-columns: repeat(4, 1fr); } }
+  .kart { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 14px; padding: 14px; }
+  .kart .etiket { font-size: 0.85rem; color: var(--soluk); }
+  .kart .deger { font-size: 2rem; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kart .birim { font-size: 1rem; font-weight: 500; color: var(--soluk); margin-left: 2px; }
+  .kart .ek { font-size: 0.8rem; color: var(--soluk); margin-top: 2px; min-height: 1em; }
+  .kart.nem .deger { color: var(--mavi); }
+  .kart.toprak .deger { color: var(--kahve); }
+  .kart.hava .deger { color: var(--turuncu); }
+  .kart.pil .deger { color: var(--yesil); }
+
+  .sekmeler { display: inline-flex; background: var(--kart); border: 1px solid var(--cizgi); border-radius: 10px; padding: 3px; margin-bottom: 12px; }
+  .sekmeler button { border: none; background: none; color: var(--soluk); padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 0.9rem; font-weight: 600; }
+  .sekmeler button.aktif { background: var(--yesil); color: #fff; }
+
+  .grafik-kart { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 14px; padding: 14px; margin-bottom: 16px; }
+  .grafik-kart h2 { font-size: 1rem; margin: 0 0 10px; }
+  .grafik-kutu { position: relative; height: 240px; }
+
+  footer { color: var(--soluk); font-size: 0.8rem; text-align: center; margin: 24px 0 8px; }
+
+  /* ---------- Giriş ekranı ---------- */
+  .giris { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .giris-kutu { width: 100%; max-width: 360px; background: var(--kart); border: 1px solid var(--cizgi); border-radius: 16px; padding: 24px; }
+  .giris-kutu h1 { font-size: 1.4rem; margin-bottom: 4px; }
+  .giris-kutu p { color: var(--soluk); font-size: 0.9rem; margin: 0 0 18px; }
+  .giris-kutu label { display: block; font-size: 0.85rem; color: var(--soluk); margin-bottom: 6px; }
+  .sifre-satir { display: flex; gap: 6px; }
+  .giris-kutu input[type=password], .giris-kutu input[type=text] {
+    flex: 1; min-width: 0; font-size: 1rem; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid var(--cizgi); background: var(--bg); color: var(--yazi);
+  }
+  .goster { border: 1px solid var(--cizgi); background: var(--bg); color: var(--soluk); border-radius: 10px; padding: 0 10px; cursor: pointer; }
+  .hatirla { display: flex !important; align-items: center; gap: 8px; margin: 14px 0 18px !important; cursor: pointer; }
+  .giris-btn { width: 100%; padding: 11px; font-size: 1rem; font-weight: 600; border: none; border-radius: 10px; background: var(--yesil); color: #fff; cursor: pointer; }
+  .giris-btn:disabled { opacity: 0.6; cursor: wait; }
+  .giris-hata { color: var(--tehlike-yazi); background: var(--tehlike-bg); border-radius: 8px; padding: 8px 10px; font-size: 0.88rem; margin-top: 12px; }
+  .demo-not { margin-top: 14px; font-size: 0.82rem; color: var(--bilgi-yazi); background: var(--bilgi-bg); border-radius: 8px; padding: 8px 10px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="giris" id="giris">
+  <form class="giris-kutu" id="girisForm" autocomplete="off">
+    <h1>🌱 Salep Tarlası</h1>
+    <p>Bu sayfa şifre ile korunuyor.</p>
+    <label for="sifre">Şifre</label>
+    <div class="sifre-satir">
+      <input type="password" id="sifre" autocomplete="current-password" autofocus>
+      <button type="button" class="goster" id="gosterBtn" title="Şifreyi göster">👁</button>
+    </div>
+    <label class="hatirla"><input type="checkbox" id="hatirla"> Bu cihazı hatırla</label>
+    <button type="submit" class="giris-btn" id="girisBtn">Giriş</button>
+    <div class="giris-hata" id="girisHata" hidden></div>
+    <div class="demo-not" id="demoNot" hidden>Demo modu — şifre: <b>salep-demo-2026</b></div>
+  </form>
+</div>
+
+<div class="sayfa" id="panel" hidden>
+
+  <header>
+    <div>
+      <h1>🌱 Salep Tarlası</h1>
+      <div class="alt-baslik">Toprak ve hava izleme</div>
+    </div>
+    <div class="durum">
+      <span id="demoRozet" class="rozet" hidden>DEMO</span>
+      <span id="sonGuncelleme">Yükleniyor…</span>
+      <button class="yenile" id="yenileBtn" title="Şimdi yenile">↻</button>
+      <button class="yenile" id="cikisBtn" title="Çıkış yap">Çıkış</button>
+    </div>
+  </header>
+
+  <section class="uyarilar" id="uyarilar"></section>
+
+  <section class="kartlar">
+    <div class="kart nem">
+      <div class="etiket">💧 Toprak Nemi</div>
+      <div class="deger"><span id="dNem">–</span><span class="birim">%</span></div>
+      <div class="ek" id="eNem"></div>
+    </div>
+    <div class="kart toprak">
+      <div class="etiket">🌡️ Toprak Sıcaklığı</div>
+      <div class="deger"><span id="dToprak">–</span><span class="birim">°C</span></div>
+      <div class="ek" id="eToprak"></div>
+    </div>
+    <div class="kart hava">
+      <div class="etiket">☀️ Hava Sıcaklığı</div>
+      <div class="deger"><span id="dHava">–</span><span class="birim">°C</span></div>
+      <div class="ek" id="eHava"></div>
+    </div>
+    <div class="kart pil">
+      <div class="etiket">🔋 Pil</div>
+      <div class="deger"><span id="dPil">–</span><span class="birim">V</span></div>
+      <div class="ek" id="ePil"></div>
+    </div>
+  </section>
+
+  <div class="sekmeler" id="sekmeler">
+    <button data-gun="1" class="aktif">24 Saat</button>
+    <button data-gun="7">7 Gün</button>
+    <button data-gun="30">30 Gün</button>
+  </div>
+
+  <div class="grafik-kart">
+    <h2>Toprak Nemi (%)</h2>
+    <div class="grafik-kutu" data-id="grafikNem"><canvas id="grafikNem"></canvas></div>
+  </div>
+
+  <div class="grafik-kart">
+    <h2>Sıcaklık (°C)</h2>
+    <div class="grafik-kutu" data-id="grafikSicaklik"><canvas id="grafikSicaklik"></canvas></div>
+  </div>
+
+  <footer id="altBilgi"></footer>
+</div>
+
+<script>
+/* =====================================================
+   AYARLAR — ThingSpeak kanalı açılınca burayı doldur
+   ===================================================== */
+const AYAR = {
+  // Anahtar şifreleme aracının ürettiği metni buraya yapıştır.
+  // Boş bırakılırsa demo modu çalışır (demo şifresi: salep-demo-2026).
+  SIFRELI_VERI: "sU+AlwL26mxXZ+rjO/WBj+K4cYol6X5/9VDkXJDsG2QmzgAT2mRcwkvDsOACAd1fzP94hnms12W4rj0XIXq3dXoSPXDboFjxM/Toy6t+G1BDTya2QJcWtVGa17Q=",
+
+  NEM_ALT_SINIR: 30,     // % — altına düşerse "Sulama gerekli"
+  NEM_UST_SINIR: 80,     // % — üstüne çıkarsa "Toprak çok ıslak"
+  DON_SINIRI: 2,         // °C — hava bunun altındaysa "Don riski"
+  PIL_DUSUK: 3.5,        // V — altına düşerse "Pil düşük"
+  VERI_YOK_SAAT: 3,      // saat — bu süre veri gelmezse uyarı
+  YENILEME_DK: 5         // sayfa kaç dakikada bir yenilensin
+};
+/* ThingSpeak alanları:
+   field1 = toprak nemi (%), field2 = toprak sıcaklığı (°C),
+   field3 = hava sıcaklığı (°C), field4 = pil voltajı (V) */
+
+/* Demo şifreli veri: {"kanal":"","anahtar":""} — şifre: salep-demo-2026 */
+const DEMO_VERI = "Tmtnag8Apkg+0t6C9eGi+upvrH3KidREhP1hADOU3SLyFJv5Eo8SH8qwkA51dPw43QFFKA7fILiegiMn4oJ8PMo8fLeV";
+const SIFRELI = AYAR.SIFRELI_VERI.trim() || DEMO_VERI;
+const HAFIZA_ADI = "salep-giris";
+
+let KANAL = "", ANAHTAR = "", DEMO = true;
+let seciliGun = 1, zamanlayici = null;
+let grafikNem = null, grafikSicaklik = null;
+
+/* ---------- Yardımcılar ---------- */
+const css = ad => getComputedStyle(document.documentElement).getPropertyValue(ad).trim();
+const sayi = v => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
+const bicim = (v, b = 1) => v == null ? "–" : v.toFixed(b).replace(".", ",");
+
+function neZamanOnce(t) {
+  const dk = Math.round((Date.now() - t.getTime()) / 60000);
+  if (dk < 1) return "az önce";
+  if (dk < 60) return dk + " dk önce";
+  const sa = Math.floor(dk / 60);
+  if (sa < 24) return sa + " saat önce";
+  return Math.floor(sa / 24) + " gün önce";
+}
+
+function etiket(t, gun) {
+  const s = t.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+  if (gun === 1) return s;
+  const g = t.toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit" });
+  return gun === 7 ? g + " " + s : g;
+}
+
+function pilYuzde(v) {
+  if (v == null) return null;
+  return Math.max(0, Math.min(100, Math.round((v - 3.3) / (4.2 - 3.3) * 100)));
+}
+
+/* ---------- Veri: ThingSpeak ---------- */
+function satirCevir(f) {
+  return {
+    t: new Date(f.created_at),
+    nem: sayi(f.field1),
+    toprak: sayi(f.field2),
+    hava: sayi(f.field3),
+    pil: sayi(f.field4)
+  };
+}
+
+async function thingspeakGetir(param) {
+  const anahtar = ANAHTAR ? "&api_key=" + encodeURIComponent(ANAHTAR) : "";
+  const url = `https://api.thingspeak.com/channels/${encodeURIComponent(KANAL)}/feeds.json?${param}${anahtar}`;
+  const r = await fetch(url);
+  if (r.status === 400 || r.status === 401 || r.status === 404)
+    throw new Error("Kanal bulunamadı ya da okuma anahtarı geçersiz (" + r.status + ")");
+  if (!r.ok) throw new Error("ThingSpeak yanıt vermedi (" + r.status + ")");
+  const j = await r.json();
+  if (!j || j === -1 || !Array.isArray(j.feeds))
+    throw new Error("Kanal bulunamadı ya da okuma anahtarı geçersiz");
+  return j.feeds.map(satirCevir);
+}
+
+async function sonOlcumGetir() {
+  if (DEMO) { const d = demoVeri(1); return d[d.length - 1]; }
+  const d = await thingspeakGetir("results=1");
+  return d[0] || null;
+}
+
+async function gecmisGetir(gun) {
+  if (DEMO) return demoVeri(gun);
+  const ortalama = gun === 1 ? "" : (gun === 7 ? "&average=60" : "&average=240");
+  return thingspeakGetir(`days=${gun}${ortalama}`);
+}
+
+/* ---------- Demo verisi (kart gelene kadar) ---------- */
+function demoVeri(gun) {
+  const adim = gun === 1 ? 15 : (gun === 7 ? 60 : 240); // dakika
+  const adet = Math.floor(gun * 24 * 60 / adim);
+  const simdi = Date.now();
+  const veri = [];
+  for (let i = 0; i < adet; i++) {
+    const t = new Date(simdi - (adet - 1 - i) * adim * 60000);
+    const H = t.getTime() / 3.6e6;
+    const saat = t.getHours() + t.getMinutes() / 60;
+    const g = Math.sin(H * 12.9898) * 43758.5453; const gurultu = (g - Math.floor(g)) - 0.5;
+    const faz = (H % 110) / 110;                       // ~4,5 günde bir sulama
+    veri.push({
+      t,
+      nem: 60 - 32 * faz + gurultu * 1.5,
+      toprak: 16 + 2.2 * Math.sin(2 * Math.PI * (saat - 15) / 24) + 1.5 * Math.sin(2 * Math.PI * H / 216),
+      hava: 17 + 7 * Math.sin(2 * Math.PI * (saat - 9) / 24) + 3 * Math.sin(2 * Math.PI * H / 144) + gurultu,
+      pil: 3.95 + 0.15 * Math.sin(2 * Math.PI * (saat - 8) / 24)
+    });
+  }
+  return veri;
+}
+
+/* ---------- Ekran: kartlar ve uyarılar ---------- */
+function kartlariGuncelle(s) {
+  document.getElementById("dNem").textContent = bicim(s?.nem, 0);
+  document.getElementById("dToprak").textContent = bicim(s?.toprak);
+  document.getElementById("dHava").textContent = bicim(s?.hava);
+  document.getElementById("dPil").textContent = bicim(s?.pil, 2);
+
+  const yuzde = pilYuzde(s?.pil);
+  document.getElementById("ePil").textContent = yuzde == null ? "" : "~%" + yuzde;
+
+  let nemNot = "";
+  if (s?.nem != null) {
+    if (s.nem < AYAR.NEM_ALT_SINIR) nemNot = "Kuru";
+    else if (s.nem > AYAR.NEM_UST_SINIR) nemNot = "Çok ıslak";
+    else nemNot = "Uygun aralıkta";
+  }
+  document.getElementById("eNem").textContent = nemNot;
+
+  document.getElementById("sonGuncelleme").textContent =
+    s ? "Son ölçüm: " + neZamanOnce(s.t) : "Henüz veri yok";
+}
+
+function uyarilariGuncelle(s) {
+  const kutu = document.getElementById("uyarilar");
+  const liste = [];
+  if (!s) {
+    liste.push(["tehlike", "📡 Cihazdan henüz veri gelmedi."]);
+  } else {
+    const saatOnce = (Date.now() - s.t.getTime()) / 3.6e6;
+    if (saatOnce > AYAR.VERI_YOK_SAAT)
+      liste.push(["tehlike", `📡 ${Math.floor(saatOnce)} saattir cihazdan veri gelmiyor.`]);
+    if (s.nem != null && s.nem < AYAR.NEM_ALT_SINIR)
+      liste.push(["dikkat", `💧 Toprak nemi düşük (%${bicim(s.nem, 0)}). Sulama gerekli.`]);
+    if (s.nem != null && s.nem > AYAR.NEM_UST_SINIR)
+      liste.push(["dikkat", `🌊 Toprak çok ıslak (%${bicim(s.nem, 0)}). Yumru çürümesine dikkat.`]);
+    if (s.hava != null && s.hava < AYAR.DON_SINIRI)
+      liste.push(["tehlike", `❄️ Don riski! Hava sıcaklığı ${bicim(s.hava)} °C.`]);
+    if (s.pil != null && s.pil < AYAR.PIL_DUSUK)
+      liste.push(["dikkat", `🔋 Pil düşük (${bicim(s.pil, 2)} V). Paneli kontrol et.`]);
+  }
+  if (!liste.length) liste.push(["tamam", "✅ Her şey yolunda."]);
+  kutu.innerHTML = liste.map(([tur, yazi]) => `<div class="uyari ${tur}">${yazi}</div>`).join("");
+}
+
+/* ---------- Grafikler ---------- */
+function ortakSecenekler(gun) {
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: {
+      legend: { labels: { color: css("--soluk"), boxWidth: 12 } },
+      tooltip: { callbacks: { label: c => c.dataset.label + ": " + bicim(c.parsed.y, 1) } }
+    },
+    scales: {
+      x: { ticks: { color: css("--soluk"), maxTicksLimit: gun === 1 ? 8 : 7, maxRotation: 0 }, grid: { color: css("--cizgi") } },
+      y: { ticks: { color: css("--soluk") }, grid: { color: css("--cizgi") } }
+    },
+    elements: { point: { radius: 0 }, line: { tension: 0.3, borderWidth: 2 } }
+  };
+}
+
+function grafikleriCiz(veri, gun) {
+  // Grafik kütüphanesi yüklenemezse (zayıf internet) kartlar yine çalışsın
+  if (typeof Chart === "undefined") {
+    document.querySelectorAll(".grafik-kutu").forEach(k => {
+      k.innerHTML = '<p style="color:var(--soluk);text-align:center;padding-top:90px">Grafik yüklenemedi. ↻ ile yeniden dene.</p>';
+    });
+    return;
+  }
+  document.querySelectorAll(".grafik-kutu").forEach(k => {
+    if (!k.querySelector("canvas")) k.innerHTML = `<canvas id="${k.dataset.id}"></canvas>`;
+  });
+  const etiketler = veri.map(v => etiket(v.t, gun));
+
+  const nemVerisi = {
+    labels: etiketler,
+    datasets: [
+      { label: "Toprak nemi", data: veri.map(v => v.nem), borderColor: css("--mavi"), backgroundColor: css("--mavi") + "22", fill: true },
+      { label: "Alt sınır", data: veri.map(() => AYAR.NEM_ALT_SINIR), borderColor: css("--turuncu"), borderDash: [6, 4], borderWidth: 1, fill: false },
+      { label: "Üst sınır", data: veri.map(() => AYAR.NEM_UST_SINIR), borderColor: css("--gri"), borderDash: [6, 4], borderWidth: 1, fill: false }
+    ]
+  };
+  const sicaklikVerisi = {
+    labels: etiketler,
+    datasets: [
+      { label: "Toprak", data: veri.map(v => v.toprak), borderColor: css("--kahve") },
+      { label: "Hava", data: veri.map(v => v.hava), borderColor: css("--turuncu") }
+    ]
+  };
+
+  const nemSecenek = ortakSecenekler(gun);
+  const sicaklikSecenek = ortakSecenekler(gun);
+  if (veri.length < 3) nemSecenek.elements.point.radius = sicaklikSecenek.elements.point.radius = 4; // tek ölçüm de görünsün
+  nemSecenek.scales.y.suggestedMin = 0;
+  nemSecenek.scales.y.suggestedMax = 100;
+
+  if (grafikNem) grafikNem.destroy();
+  if (grafikSicaklik) grafikSicaklik.destroy();
+  grafikNem = new Chart(document.getElementById("grafikNem"), { type: "line", data: nemVerisi, options: nemSecenek });
+  grafikSicaklik = new Chart(document.getElementById("grafikSicaklik"), { type: "line", data: sicaklikVerisi, options: sicaklikSecenek });
+}
+
+/* ---------- Ana akış ---------- */
+async function yukle() {
+  try {
+    const [son, gecmis] = await Promise.all([sonOlcumGetir(), gecmisGetir(seciliGun)]);
+    kartlariGuncelle(son);
+    uyarilariGuncelle(son);
+    grafikleriCiz(gecmis, seciliGun);
+  } catch (e) {
+    document.getElementById("uyarilar").innerHTML =
+      `<div class="uyari tehlike">⚠️ Veri alınamadı: ${e.message}</div>`;
+    document.getElementById("sonGuncelleme").textContent = "Bağlantı hatası";
+  }
+}
+
+document.getElementById("sekmeler").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  document.querySelectorAll("#sekmeler button").forEach(x => x.classList.remove("aktif"));
+  b.classList.add("aktif");
+  seciliGun = parseInt(b.dataset.gun, 10);
+  yukle();
+});
+document.getElementById("yenileBtn").addEventListener("click", yukle);
+
+/* ---------- Şifre çözme (PBKDF2-SHA256 + AES-GCM) ---------- */
+async function coz(blob, sifre) {
+  const b = Uint8Array.from(atob(blob), ch => ch.charCodeAt(0));
+  const ham = await crypto.subtle.importKey("raw", new TextEncoder().encode(sifre), "PBKDF2", false, ["deriveKey"]);
+  const k = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", hash: "SHA-256", salt: b.slice(0, 16), iterations: 250000 },
+    ham, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const acik = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(16, 28) }, k, b.slice(28));
+  return JSON.parse(new TextDecoder().decode(acik));   // { kanal, anahtar }
+}
+
+/* "Bu cihazı hatırla": tarayıcı belleği kapalıysa sessizce atlanır */
+const hafiza = {
+  oku()  { try { return JSON.parse(localStorage.getItem(HAFIZA_ADI)); } catch { return null; } },
+  yaz(v) { try { localStorage.setItem(HAFIZA_ADI, JSON.stringify(v)); } catch {} },
+  sil()  { try { localStorage.removeItem(HAFIZA_ADI); } catch {} }
+};
+
+function paneliAc(veri) {
+  KANAL = String(veri.kanal || "").trim();
+  ANAHTAR = String(veri.anahtar || "").trim();
+  DEMO = !KANAL;
+
+  document.getElementById("giris").hidden = true;
+  document.getElementById("panel").hidden = false;
+  document.getElementById("demoRozet").hidden = !DEMO;
+  document.getElementById("altBilgi").textContent = DEMO
+    ? "Demo modu: örnek veriler gösteriliyor. Gerçek veriler için AYAR bölümüne şifreli veri girilecek."
+    : `Veri kaynağı: ThingSpeak · ${AYAR.YENILEME_DK} dakikada bir otomatik yenilenir`;
+
+  yukle();
+  clearInterval(zamanlayici);
+  zamanlayici = setInterval(yukle, AYAR.YENILEME_DK * 60000);
+}
+
+function cikisYap() {
+  hafiza.sil();
+  clearInterval(zamanlayici);
+  KANAL = ANAHTAR = "";
+  if (grafikNem) { grafikNem.destroy(); grafikNem = null; }
+  if (grafikSicaklik) { grafikSicaklik.destroy(); grafikSicaklik = null; }
+  document.getElementById("panel").hidden = true;
+  document.getElementById("giris").hidden = false;
+  document.getElementById("sifre").value = "";
+  document.getElementById("sifre").focus();
+}
+
+document.getElementById("girisForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const sifre = document.getElementById("sifre").value;
+  const hata = document.getElementById("girisHata");
+  const btn = document.getElementById("girisBtn");
+  hata.hidden = true;
+  if (!sifre) { hata.textContent = "Şifreyi yaz."; hata.hidden = false; return; }
+
+  btn.disabled = true; btn.textContent = "Kontrol ediliyor…";
+  try {
+    const veri = await coz(SIFRELI, sifre);
+    if (document.getElementById("hatirla").checked)
+      hafiza.yaz({ blob: SIFRELI, veri });
+    paneliAc(veri);
+  } catch {
+    hata.textContent = "Şifre yanlış.";
+    hata.hidden = false;
+    document.getElementById("sifre").select();
+  } finally {
+    btn.disabled = false; btn.textContent = "Giriş";
+  }
+});
+
+document.getElementById("gosterBtn").addEventListener("click", () => {
+  const i = document.getElementById("sifre");
+  i.type = i.type === "password" ? "text" : "password";
+});
+document.getElementById("cikisBtn").addEventListener("click", cikisYap);
+
+/* ---------- Başlangıç ---------- */
+if (!window.crypto?.subtle) {
+  const h = document.getElementById("girisHata");
+  h.textContent = "Bu tarayıcı şifre çözmeyi desteklemiyor. Sayfayı https:// adresinden ve güncel bir tarayıcıyla açın.";
+  h.hidden = false;
+  document.getElementById("girisBtn").disabled = true;
+}
+document.getElementById("demoNot").hidden = SIFRELI !== DEMO_VERI;
+
+// Hatırlanan giriş: yalnızca aynı şifreli veri hâlâ geçerliyse kullan
+// (şifre ya da anahtar değiştirilirse herkes yeniden şifre girmek zorunda kalır)
+const kayit = hafiza.oku();
+if (kayit && kayit.blob === SIFRELI && kayit.veri) paneliAc(kayit.veri);
+else if (kayit) hafiza.sil();
+</script>
+</body>
+</html>
