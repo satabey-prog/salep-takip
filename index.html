@@ -14,6 +14,7 @@
     --cizgi: #e2e7dc;
     --yesil: #3f7d3a;
     --mavi: #2f6fb0;
+    --derin: #6a4fb0;
     --turuncu: #c8742a;
     --kahve: #8a5a2b;
     --gri: #7b8577;
@@ -35,6 +36,7 @@
       --cizgi: #2c3529;
       --yesil: #7cc074;
       --mavi: #6aa8e6;
+      --derin: #b39ae8;
       --turuncu: #e8a05c;
       --kahve: #c9925a;
       --gri: #8d9888;
@@ -72,7 +74,7 @@
   .uyari.tamam { background: var(--tamam-bg); color: var(--tamam-yazi); }
 
   .kartlar { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 20px; }
-  @media (min-width: 720px) { .kartlar { grid-template-columns: repeat(4, 1fr); } }
+  @media (min-width: 720px) { .kartlar { grid-template-columns: repeat(3, 1fr); } }
   .kart { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 14px; padding: 14px; }
   .kart .etiket { font-size: 0.85rem; color: var(--soluk); }
   .kart .deger { font-size: 2rem; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
@@ -82,6 +84,9 @@
   .kart.toprak .deger { color: var(--kahve); }
   .kart.hava .deger { color: var(--turuncu); }
   .kart.pil .deger { color: var(--yesil); }
+  .kart.derin .deger { color: var(--derin); }
+  .kart.baglanti .deger { color: var(--gri); }
+  .kart.derin[hidden] ~ .kart.baglanti { grid-column: span 2; }  /* 5 kartta boş yer kalmasın */
 
   .sekmeler { display: inline-flex; background: var(--kart); border: 1px solid var(--cizgi); border-radius: 10px; padding: 3px; margin-bottom: 12px; }
   .sekmeler button { border: none; background: none; color: var(--soluk); padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 0.9rem; font-weight: 600; }
@@ -153,6 +158,11 @@
       <div class="deger"><span id="dNem">–</span><span class="birim">%</span></div>
       <div class="ek" id="eNem"></div>
     </div>
+    <div class="kart derin" id="kDerin" hidden>
+      <div class="etiket">💦 Derin Nem (15 cm)</div>
+      <div class="deger"><span id="dDerin">–</span><span class="birim">%</span></div>
+      <div class="ek" id="eDerin"></div>
+    </div>
     <div class="kart toprak">
       <div class="etiket">🌡️ Toprak Sıcaklığı</div>
       <div class="deger"><span id="dToprak">–</span><span class="birim">°C</span></div>
@@ -167,6 +177,11 @@
       <div class="etiket">🔋 Pil</div>
       <div class="deger"><span id="dPil">–</span><span class="birim">V</span></div>
       <div class="ek" id="ePil"></div>
+    </div>
+    <div class="kart baglanti">
+      <div class="etiket">📶 Bağlantı</div>
+      <div class="deger"><span id="dSinyal">–</span></div>
+      <div class="ek" id="eSinyal"></div>
     </div>
   </section>
 
@@ -201,14 +216,16 @@ const AYAR = {
   NEM_ALT_SINIR: 30,     // % — altına düşerse "Sulama gerekli"
   NEM_UST_SINIR: 80,     // % — üstüne çıkarsa "Toprak çok ıslak"
   DON_SINIRI: 2,         // °C — hava bunun altındaysa "Don riski"
-  PIL_DUSUK: 3.5,        // V — altına düşerse "Pil düşük"
+  PIL_DUSUK: 3.6,        // V — altına düşerse "Pil düşük"
   VERI_YOK_SAAT: 3,      // saat — bu süre veri gelmezse uyarı
   NEM_HAM_ALT: 400,      // mV — ham değer bunun altındaysa nem sensörü bağlı değil (suda ~885, boş soket ~140)
   YENILEME_DK: 5         // sayfa kaç dakikada bir yenilensin
 };
 /* ThingSpeak alanları:
    field1 = toprak nemi (%), field2 = toprak sıcaklığı (°C),
-   field3 = hava sıcaklığı (°C), field4 = pil voltajı (V) */
+   field3 = hava sıcaklığı (°C), field4 = pil voltajı (V),
+   field5 = sinyal (0-31), field6 = bu kayıttan önce kaçan ölçüm,
+   field7 = şarj (0 pilden, 1 şarj oluyor, 2 dolu), field8 = derin toprak nemi (%) */
 
 /* Demo şifreli veri: {"kanal":"","anahtar":""} — şifre: salep-demo-2026 */
 const DEMO_VERI = "Tmtnag8Apkg+0t6C9eGi+upvrH3KidREhP1hADOU3SLyFJv5Eo8SH8qwkA51dPw43QFFKA7fILiegiMn4oJ8PMo8fLeV";
@@ -252,6 +269,13 @@ function hamNem(durum) {
   return m ? parseInt(m[1], 10) : null;
 }
 
+// Sinyal: yeni kayıtlarda field5, eskilerde durum notundaki CSQ. 99 = bilinmiyor.
+function sinyalBul(f) {
+  const m = /CSQ(\d+)/.exec(f.status || "");
+  const s = sayi(f.field5) ?? (m ? parseInt(m[1], 10) : null);
+  return s != null && s <= 31 ? s : null;
+}
+
 function satirCevir(f) {
   const ham = hamNem(f.status);
   const nemKopuk = ham != null && ham < AYAR.NEM_HAM_ALT;   // boş soket yanlışlıkla %100 görünür
@@ -261,7 +285,11 @@ function satirCevir(f) {
     nem: nemKopuk ? null : sayi(f.field1),
     toprak: sayi(f.field2),
     hava: sayi(f.field3),
-    pil: sayi(f.field4)
+    pil: sayi(f.field4),
+    sinyal: sinyalBul(f),
+    kacan: sayi(f.field6),
+    sarj: sayi(f.field7),
+    derin: sayi(f.field8)
   };
 }
 
@@ -314,14 +342,40 @@ function demoVeri(gun) {
 }
 
 /* ---------- Ekran: kartlar ve uyarılar ---------- */
-function kartlariGuncelle(s) {
+// İkinci sensör son 24 saatte bir kez bile veri verdiyse takılıdır
+const derinTakili = (s, gun1) => s?.derin != null || gun1.some(v => v.derin != null);
+
+// İki derinlik de 24 saattir üst sınırın üstündeyse su süzülmüyor demektir
+function uzunSureIslak(gun1) {
+  const d = gun1.filter(v => v.nem != null && v.derin != null);
+  if (d.length < 12 || d[d.length - 1].t - d[0].t < 20 * 3.6e6) return false;
+  return d.every(v => v.nem > AYAR.NEM_UST_SINIR && v.derin > AYAR.NEM_UST_SINIR);
+}
+
+function kartlariGuncelle(s, gun1 = []) {
   document.getElementById("dNem").textContent = bicim(s?.nem, 0);
   document.getElementById("dToprak").textContent = bicim(s?.toprak);
   document.getElementById("dHava").textContent = bicim(s?.hava);
   document.getElementById("dPil").textContent = bicim(s?.pil, 2);
 
   const yuzde = pilYuzde(s?.pil);
-  document.getElementById("ePil").textContent = yuzde == null ? "" : "~%" + yuzde;
+  document.getElementById("ePil").textContent = yuzde == null ? "" :
+    "~%" + yuzde + ({ 0: " · pilden çalışıyor", 1: " · şarj oluyor", 2: " · şarj dolu" }[s.sarj] ?? "");
+
+  const derinVar = derinTakili(s, gun1);
+  document.getElementById("kDerin").hidden = !derinVar;
+  document.getElementById("dDerin").textContent = bicim(s?.derin, 0);
+  document.getElementById("eDerin").textContent = derinVar && s?.derin == null ? "Sensörden veri yok" : "";
+
+  const sinyal = s?.sinyal;
+  document.getElementById("dSinyal").textContent =
+    sinyal == null ? "–" : sinyal >= 15 ? "İyi" : sinyal >= 10 ? "Orta" : "Zayıf";
+  const sayac = gun1.filter(v => v.kacan != null);   // eski yazılım bu bilgiyi göndermez
+  const kacan = sayac.reduce((t, v) => t + v.kacan, 0);
+  document.getElementById("eSinyal").textContent = [
+    sinyal == null ? "" : `Sinyal ${sinyal}/31`,
+    !sayac.length ? "" : kacan ? `24 saatte ${kacan} ölçüm kaçtı` : "24 saatte kaçan ölçüm yok"
+  ].filter(Boolean).join(" · ");
 
   const veriYok = v => s && v == null ? "Sensörden veri yok" : "";
   document.getElementById("eToprak").textContent = veriYok(s?.toprak);
@@ -339,7 +393,7 @@ function kartlariGuncelle(s) {
     s ? "Son ölçüm: " + neZamanOnce(s.t) : "Henüz veri yok";
 }
 
-function uyarilariGuncelle(s) {
+function uyarilariGuncelle(s, gun1 = []) {
   const kutu = document.getElementById("uyarilar");
   const liste = [];
   if (!s) {
@@ -352,6 +406,7 @@ function uyarilariGuncelle(s) {
       liste.push(["tehlike", "🔌 Nem sensörü bağlı değil. Fişini ve kablosunu kontrol et."]);
     const susan = [];
     if (s.nem == null && !s.nemKopuk) susan.push("toprak nemi");
+    if (s.derin == null && derinTakili(s, gun1)) susan.push("derin nem");
     if (s.toprak == null) susan.push("toprak sıcaklığı");
     if (s.hava == null) susan.push("hava sıcaklığı");
     if (s.pil == null) susan.push("pil");
@@ -360,7 +415,10 @@ function uyarilariGuncelle(s) {
         (s.hava == null ? " Don uyarısı şu an çalışmıyor." : "")]);
     if (s.nem != null && s.nem < AYAR.NEM_ALT_SINIR)
       liste.push(["dikkat", `💧 Toprak nemi düşük (%${bicim(s.nem, 0)}). Sulama gerekli.`]);
-    if (s.nem != null && s.nem > AYAR.NEM_UST_SINIR)
+    if (derinTakili(s, gun1)) {
+      if (uzunSureIslak(gun1))
+        liste.push(["tehlike", "🌊 Toprağın iki katmanı da bir gündür çok ıslak, su süzülmüyor. Yumru çürüyebilir."]);
+    } else if (s.nem != null && s.nem > AYAR.NEM_UST_SINIR)
       liste.push(["dikkat", `🌊 Toprak çok ıslak (%${bicim(s.nem, 0)}). Yumru çürümesine dikkat.`]);
     if (s.hava != null && s.hava < AYAR.DON_SINIRI)
       liste.push(["tehlike", `❄️ Don riski! Hava sıcaklığı ${bicim(s.hava)} °C.`]);
@@ -407,6 +465,8 @@ function grafikleriCiz(veri, gun) {
     labels: etiketler,
     datasets: [
       { label: "Toprak nemi", data: veri.map(v => v.nem), borderColor: css("--mavi"), backgroundColor: css("--mavi") + "22", fill: true },
+      ...(veri.some(v => v.derin != null)
+        ? [{ label: "Derin nem (15 cm)", data: veri.map(v => v.derin), borderColor: css("--derin"), fill: false }] : []),
       { label: "Alt sınır", data: veri.map(() => AYAR.NEM_ALT_SINIR), borderColor: css("--turuncu"), borderDash: [6, 4], borderWidth: 1, fill: false },
       { label: "Üst sınır", data: veri.map(() => AYAR.NEM_UST_SINIR), borderColor: css("--gri"), borderDash: [6, 4], borderWidth: 1, fill: false }
     ]
@@ -434,10 +494,13 @@ function grafikleriCiz(veri, gun) {
 /* ---------- Ana akış ---------- */
 async function yukle() {
   try {
-    const [son, gecmis] = await Promise.all([sonOlcumGetir(), gecmisGetir(seciliGun)]);
-    kartlariGuncelle(son);
-    uyarilariGuncelle(son);
-    grafikleriCiz(gecmis, seciliGun);
+    const gun = seciliGun;
+    const [son, gecmis, gun1] = await Promise.all([
+      sonOlcumGetir(), gecmisGetir(gun), gun === 1 ? null : gecmisGetir(1)]);
+    if (gun !== seciliGun) return;   // yüklenirken başka sekme seçildi
+    kartlariGuncelle(son, gun1 || gecmis);
+    uyarilariGuncelle(son, gun1 || gecmis);
+    grafikleriCiz(gecmis, gun);
   } catch (e) {
     document.getElementById("uyarilar").innerHTML =
       `<div class="uyari tehlike">⚠️ Veri alınamadı: ${e.message}</div>`;
