@@ -203,6 +203,7 @@ const AYAR = {
   DON_SINIRI: 2,         // °C — hava bunun altındaysa "Don riski"
   PIL_DUSUK: 3.5,        // V — altına düşerse "Pil düşük"
   VERI_YOK_SAAT: 3,      // saat — bu süre veri gelmezse uyarı
+  NEM_HAM_ALT: 400,      // mV — ham değer bunun altındaysa nem sensörü bağlı değil (suda ~885, boş soket ~140)
   YENILEME_DK: 5         // sayfa kaç dakikada bir yenilensin
 };
 /* ThingSpeak alanları:
@@ -245,10 +246,19 @@ function pilYuzde(v) {
 }
 
 /* ---------- Veri: ThingSpeak ---------- */
+// Cihaz ham nem değerini durum notunda yollar: "CSQ18_ham1960_tur5"
+function hamNem(durum) {
+  const m = /_ham(-?\d+)/.exec(durum || "");
+  return m ? parseInt(m[1], 10) : null;
+}
+
 function satirCevir(f) {
+  const ham = hamNem(f.status);
+  const nemKopuk = ham != null && ham < AYAR.NEM_HAM_ALT;   // boş soket yanlışlıkla %100 görünür
   return {
     t: new Date(f.created_at),
-    nem: sayi(f.field1),
+    nemKopuk,
+    nem: nemKopuk ? null : sayi(f.field1),
     toprak: sayi(f.field2),
     hava: sayi(f.field3),
     pil: sayi(f.field4)
@@ -270,13 +280,13 @@ async function thingspeakGetir(param) {
 
 async function sonOlcumGetir() {
   if (DEMO) { const d = demoVeri(1); return d[d.length - 1]; }
-  const d = await thingspeakGetir("results=1");
+  const d = await thingspeakGetir("results=1&status=true");
   return d[0] || null;
 }
 
 async function gecmisGetir(gun) {
   if (DEMO) return demoVeri(gun);
-  const ortalama = gun === 1 ? "" : (gun === 7 ? "&average=60" : "&average=240");
+  const ortalama = gun === 1 ? "&status=true" : (gun === 7 ? "&average=60" : "&average=240");
   return thingspeakGetir(`days=${gun}${ortalama}`);
 }
 
@@ -313,7 +323,11 @@ function kartlariGuncelle(s) {
   const yuzde = pilYuzde(s?.pil);
   document.getElementById("ePil").textContent = yuzde == null ? "" : "~%" + yuzde;
 
-  let nemNot = "";
+  const veriYok = v => s && v == null ? "Sensörden veri yok" : "";
+  document.getElementById("eToprak").textContent = veriYok(s?.toprak);
+  document.getElementById("eHava").textContent = veriYok(s?.hava);
+
+  let nemNot = s?.nemKopuk ? "Sensör bağlı değil" : veriYok(s?.nem);
   if (s?.nem != null) {
     if (s.nem < AYAR.NEM_ALT_SINIR) nemNot = "Kuru";
     else if (s.nem > AYAR.NEM_UST_SINIR) nemNot = "Çok ıslak";
@@ -334,6 +348,16 @@ function uyarilariGuncelle(s) {
     const saatOnce = (Date.now() - s.t.getTime()) / 3.6e6;
     if (saatOnce > AYAR.VERI_YOK_SAAT)
       liste.push(["tehlike", `📡 ${Math.floor(saatOnce)} saattir cihazdan veri gelmiyor.`]);
+    if (s.nemKopuk)
+      liste.push(["tehlike", "🔌 Nem sensörü bağlı değil. Fişini ve kablosunu kontrol et."]);
+    const susan = [];
+    if (s.nem == null && !s.nemKopuk) susan.push("toprak nemi");
+    if (s.toprak == null) susan.push("toprak sıcaklığı");
+    if (s.hava == null) susan.push("hava sıcaklığı");
+    if (s.pil == null) susan.push("pil");
+    if (susan.length)
+      liste.push(["tehlike", `🔌 Son ölçümde veri gelmedi: ${susan.join(", ")}.` +
+        (s.hava == null ? " Don uyarısı şu an çalışmıyor." : "")]);
     if (s.nem != null && s.nem < AYAR.NEM_ALT_SINIR)
       liste.push(["dikkat", `💧 Toprak nemi düşük (%${bicim(s.nem, 0)}). Sulama gerekli.`]);
     if (s.nem != null && s.nem > AYAR.NEM_UST_SINIR)
