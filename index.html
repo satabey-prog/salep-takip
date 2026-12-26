@@ -17,6 +17,7 @@
     --derin: #6a4fb0;
     --turuncu: #c8742a;
     --kahve: #8a5a2b;
+    --hava: #0b8fa3;
     --gri: #7b8577;
     --uyari-bg: #fff4e0;
     --uyari-yazi: #8a5300;
@@ -39,6 +40,7 @@
       --derin: #b39ae8;
       --turuncu: #e8a05c;
       --kahve: #c9925a;
+      --hava: #4cc9d8;
       --gri: #8d9888;
       --uyari-bg: #3a2c12;
       --uyari-yazi: #f2c27a;
@@ -82,7 +84,7 @@
   .kart .ek { font-size: 0.8rem; color: var(--soluk); margin-top: 2px; min-height: 1em; }
   .kart.nem .deger { color: var(--mavi); }
   .kart.toprak .deger { color: var(--kahve); }
-  .kart.hava .deger { color: var(--turuncu); }
+  .kart.hava .deger { color: var(--hava); }
   .kart.pil .deger { color: var(--yesil); }
   .kart.derin .deger { color: var(--derin); }
   .kart.baglanti .deger { color: var(--gri); }
@@ -475,7 +477,7 @@ function grafikleriCiz(veri, gun) {
     labels: etiketler,
     datasets: [
       { label: "Toprak", data: veri.map(v => v.toprak), borderColor: css("--kahve") },
-      { label: "Hava", data: veri.map(v => v.hava), borderColor: css("--turuncu") }
+      { label: "Hava", data: veri.map(v => v.hava), borderColor: css("--hava") }
     ]
   };
 
